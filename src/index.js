@@ -104,6 +104,9 @@ function ensureSchema(env) {
   return schemaReady;
 }
 
+// ผู้ดูแล (the seeded 'admin' user, or role admin): the only one who may change film settings and staff
+const isOwner = me => !!me && (me.id === 'admin' || me.role === 'admin');
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -472,6 +475,13 @@ async function api(req, env, url) {
     }
     if (m === 'POST' && p === '/admin/users') {
       const b = await req.json();
+      // only ผู้ดูแล manages staff; everyone else may change only their own PIN
+      if (!isOwner(me)) {
+        if (b.id !== me.id || !b.pin) return err(403, 'เฉพาะผู้ดูแลจัดการพนักงานได้ เปลี่ยนได้เฉพาะ PIN ของตัวเอง');
+        if (!/^\d{4}$/.test(b.pin)) return err(400, 'PIN ต้องเป็นตัวเลข 4 หลัก');
+        await env.DB.prepare('UPDATE users SET pin_hash = ?, fails = 0, locked_until = 0 WHERE id = ?').bind(await sha256(`${me.id}:${b.pin}`), me.id).run();
+        return json({ ok: true });
+      }
       if (!b.name) return err(400, 'ข้อมูลไม่ครบ');
       if (!ROLES.includes(b.role)) b.role = 'artwork';
       if (b.pin && !/^\d{4}$/.test(b.pin)) return err(400, 'PIN ต้องเป็นตัวเลข 4 หลัก');

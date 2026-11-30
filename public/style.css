@@ -551,3 +551,19 @@ button.brand:focus-visible{outline:2px solid var(--emulsion);outline-offset:4px;
 .brand .mark{display:block}
 .nextbar [data-a=selapply]{white-space:nowrap}
 @media (max-width:560px){.nextbar #selwhy{flex-basis:100%}}
+
+/* message with an undo button */
+.toast.act{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 18px}
+.tundo{background:transparent;color:inherit;border:1px solid currentColor;border-radius:99px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer}
+/* folded sections (block page) */
+details.fold{padding:0}
+details.fold>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:14px 16px;cursor:pointer;list-style:none}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"▾";margin-left:auto;color:var(--muted)}
+details.fold[open]>summary::after{content:"▴"}
+.foldbody{padding:0 12px 12px;display:flex;flex-direction:column;gap:12px}
+.foldbody>.card{border:0;padding:4px 4px 8px;background:transparent}
+details.hist>summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin:4px 0}
+.dsum{display:grid;gap:8px}
+.dsrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:baseline}
+fieldset.lockset{border:0;padding:0;margin:0;min-width:0;opacity:.7}

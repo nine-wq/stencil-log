@@ -77,6 +77,7 @@ export async function filmApi(req, env, url, p, m, me) {
       return json({ film: film || null, customers: customersFrom(master), features: { history: !!env.FILES, originals: !!env.FILES } });
     }
     if (m === 'PUT') {
+      if (!(me && (me.id === 'admin' || me.role === 'admin'))) return json({ error: 'เฉพาะผู้ดูแลแก้การตั้งค่าฟิล์มได้' }, 403);
       let body; try { body = await req.json(); } catch { return json({ error: 'bad_json' }, 400); }
       const cur = await getSetting(env, 'film');
       if (cur && cur.updated && body.baseUpdated && Number(body.baseUpdated) < cur.updated) return json({ error: 'conflict', film: cur }, 409);
