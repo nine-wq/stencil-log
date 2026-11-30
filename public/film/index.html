@@ -280,7 +280,7 @@ html.big { font-size: 18px }
 
 <div class="wrap">
   <header>
-    <h1><a class="homelink" href="/">← ใบงาน</a>สร้างฟิล์ม</h1>
+    <h1><a class="homelink" href="/" id="backLink">← กลับ</a>สร้างฟิล์ม</h1>
     <div class="headr">
     <div class="who" id="whoBox" hidden><span class="av" id="whoAv" aria-hidden="true"></span><b id="who"></b></div>
     <nav class="tabs" role="tablist" aria-label="หน้า" hidden><!-- history lives in the main app's ฟิล์ม tab -->
@@ -1238,7 +1238,7 @@ html.big { font-size: 18px }
     del.addEventListener('click', async () => {
       if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'กดอีกครั้งเพื่อลบ'; armT = setTimeout(() => { del.classList.remove('armed'); del.textContent = 'ลบฟิล์ม'; }, 4000); return; }
       clearTimeout(armT); del.disabled = true; del.textContent = 'กำลังลบ…';
-      try { const r = await apiFetch('/api/films/' + id, { method: 'DELETE' }); if (!r.ok) throw new Error(r.status); location.href = '/'; }
+      try { const r = await apiFetch('/api/films/' + id, { method: 'DELETE' }); if (!r.ok) throw new Error(r.status); leavePage(); }
       catch (e) { del.disabled = false; del.classList.remove('armed'); del.textContent = 'ลบฟิล์ม'; setStatus('ลบไม่สำเร็จ: ' + e.message, true); }
     });
     // the designs on this film, as they were when it was made
@@ -1422,6 +1422,10 @@ html.big { font-size: 18px }
   }
 
 })();
+// ← กลับ: back to the app page we came from (the app reopens on that job or block); opened directly, the job list
+function cameFromApp() { try { return history.length > 1 && !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) { return false; } }
+function leavePage() { if (cameFromApp()) history.back(); else location.replace('/'); }
+document.getElementById('backLink').addEventListener('click', e => { if (cameFromApp()) { e.preventDefault(); history.back(); } });
 </script>
 
 </body>

@@ -534,3 +534,20 @@ body:has(.nextbar) .toast{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .cancelcard{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-color:var(--line);background:var(--sunk)}
 .cancelrow{justify-content:flex-end}
 .bad-t{color:var(--bad)}
+
+/* top bar name = home button */
+button.brand{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;min-width:0}
+button.brand:focus-visible{outline:2px solid var(--emulsion);outline-offset:4px;border-radius:8px}
+.navrow{display:flex;gap:6px;flex-wrap:wrap;align-self:flex-start}
+/* job page: pick several blocks to cancel */
+.selhint{font-size:.85rem;color:var(--bad)}
+.brow.jr.selmode{grid-template-columns:28px 97px minmax(0,1fr) auto}
+.brow.jr.selmode:disabled{opacity:.45;cursor:default}
+.brow.jr.sel{outline:2px solid var(--bad);outline-offset:-2px;background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.selbox{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;color:#fff;align-self:center}
+.brow.jr.sel .selbox{background:var(--bad);border-color:var(--bad)}
+.nextbar #selwhy{flex:1 1 180px;min-width:0}
+@media (max-width:560px){.brow.jr.jr.jr.selmode{grid-template-columns:24px 68px minmax(0,1fr)}.brow.jr.selmode .bstate{grid-column:3}}
+.brand .mark{display:block}
+.nextbar [data-a=selapply]{white-space:nowrap}
+@media (max-width:560px){.nextbar #selwhy{flex-basis:100%}}

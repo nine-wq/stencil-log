@@ -283,7 +283,7 @@ function render() {
   });
   app.innerHTML = `
   <header class="top"><div class="wrap">
-    <div class="brand"><div class="mark" aria-hidden="true"></div><h1>บันทึกขึ้นบล็อค</h1></div>
+    <button type="button" class="brand" data-a="home" title="กลับหน้าแรก" aria-label="บันทึกขึ้นบล็อค · กลับหน้าแรก"><span class="mark" aria-hidden="true"></span><h1>บันทึกขึ้นบล็อค</h1></button>
     <button class="btn sm ghost" data-a="install" ${installEvt ? '' : 'hidden'} title="ติดตั้งเป็นแอปบนเครื่องนี้ รับไฟล์จากปุ่มแชร์ได้" aria-label="ติดตั้งแอป"><span class="inst-i" aria-hidden="true">⤓</span><span class="inst-l">ติดตั้งแอป</span></button>
     <button class="icon-btn" data-a="refresh" title="โหลดข้อมูลล่าสุด" aria-label="โหลดข้อมูลล่าสุด">⟳</button>
     <button class="icon-btn" data-a="settings" title="ตั้งค่า" aria-label="ตั้งค่า" aria-current="${ui.view === 'settings'}">⚙</button>
@@ -471,7 +471,9 @@ function jobBlockRow(j, s) {
     : s.film ? `<span class="chip fl-ok" title="ทำฟิล์มแล้ว ${esc(fmtT(s.film.at))}">ทำฟิล์มแล้ว</span>`
     : needsFilm(s) ? '<span class="chip fl-need">ยังไม่ทำฟิล์ม</span>' : '';
   const rounds = ['ordered', 'coating', 'rework'].includes(s.status) && s.coats.length ? `<span class="rounds" title="ขึ้นกาวแล้ว ${s.coats.length} รอบ">× ${s.coats.length}</span>` : '';
-  return `<button class="brow jr${isCancelled(s) ? ' gone' : ''}" data-a="openscreen" data-j="${j.id}" data-v="${s.id}">
+  const sel = ui.selCancel, can = sel && canCancel(s), on = can && sel.has(s.id);
+  return `<button class="brow jr${isCancelled(s) ? ' gone' : ''}${sel ? ' selmode' : ''}${on ? ' sel' : ''}" ${sel ? (can ? `data-a="selcancel" data-v="${s.id}" aria-pressed="${on}"` : 'disabled') : `data-a="openscreen" data-j="${j.id}" data-v="${s.id}"`}>
+    ${sel ? `<span class="selbox" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
     ${s.preview ? `<img class="thumb" src="${fileUrl(s.preview, true)}" alt="" loading="lazy">` : '<span class="thumb none" aria-hidden="true"></span>'}
     <span class="bt">
       <b>${esc(s.design || '(ยังไม่ตั้งชื่อ)')}</b>
@@ -535,7 +537,7 @@ const opt = (arr, v) => (arr.includes(v) || !v ? arr : [v, ...arr]).map(x => `<o
 function newJobView() {
   const d = ui.draft, m = db.master, cust = d.customer.trim();
   const arts = custArts(cust), picked = new Set(d.screens.map(x => x.artworkId).filter(Boolean));
-  return `<button class="btn ghost back" data-a="back">← กลับ</button>
+  return `${navRow()}
   <h2>สร้างใบงานใหม่</h2>
   <div class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="grid2">
@@ -703,7 +705,7 @@ function libraryView() {
   db.artworks.forEach(a => { if (!a.hidden) counts.set(a.customer, (counts.get(a.customer) || 0) + 1); });
   const custs = allCustomers().sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0) || a.localeCompare(b, 'th'));
   const arts = custArts(c), ed = ui.lib.edit && artOf(ui.lib.edit);
-  return `<button class="btn ghost back" data-a="back">← กลับ</button>
+  return `${navRow()}
   <div class="spread"><h2>คลังลาย</h2><span class="muted small"><span class="num">${db.artworks.filter(a => !a.hidden).length}</span> ลาย</span></div>
   <div class="muted small">เก็บไฟล์ลายของลูกค้าไว้ที่นี่ครั้งเดียว แล้วเลือกใช้ตอนสร้างใบงาน แอปแยกลายจากกรอบแป้นในไฟล์ให้เอง และให้ AI ตั้งชื่อ</div>
   <div class="field"><label for="lib-cust">ลูกค้า</label><input id="lib-cust" list="custs2" value="${esc(c)}" data-libcust="1" placeholder="พิมพ์ชื่อลูกค้า หรือเลือกด้านล่าง" autocomplete="off"><datalist id="custs2">${custs.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
@@ -1134,11 +1136,20 @@ function jobStartedText(j) {
   if (n(isDone)) out.push(`ตรวจผ่านแล้ว ${n(isDone)} บล็อค`);
   return out.join(' · ') || 'มีการบันทึกงานแล้ว';
 }
+// cancel several blocks at once (job page): blocks that are not finished or cancelled can be picked
+const canCancel = s => !isDone(s) && !isCancelled(s);
+function selCancelBar() {
+  const n = ui.selCancel.size;
+  return `<div class="nextpad" aria-hidden="true"></div><div class="nextbar" role="region" aria-label="ยกเลิกหลายบล็อค"><div class="wrap">
+    <input id="selwhy" autocomplete="off" placeholder="เหตุผล (ไม่บังคับ)" aria-label="เหตุผลที่ยกเลิก" value="${esc(ui.selWhy || '')}">
+    <button class="btn" data-a="selclose">ปิด</button>
+    <button class="btn bad" data-a="selapply" ${n ? '' : 'disabled'}>${ui.arm === 'selapply' ? `ยืนยัน ยกเลิก ${n} บล็อค` : `ยกเลิกที่เลือก (${n})`}</button></div></div>`;
+}
 function jobView() {
   const { j } = find(ui.jobId); if (!j) { ui.view = 'list'; return body(); }
   const waitFilm = j.screens.filter(needsFilm);
   // laid out like the new-job form: the job card (customer, dates, spec, note), then the blocks
-  return `<button class="btn ghost back" data-a="back">← กลับ</button>
+  return `${navRow()}
   <div class="spread"><h2>ใบงาน <span class="jobno h">${esc(j.no)}</span></h2><span class="${dueCls(j)}">${dueText(j)}</span></div>
   <div class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="grid2">
@@ -1150,10 +1161,13 @@ function jobView() {
     <span class="muted small">สั่งโดย ${esc(j.createdBy)} · ${fmtT(j.createdAt)}${j.sentAt ? ` · ส่งลูกค้า ${fmtT(j.sentAt)}` : ''}</span>
   </div>
   <div class="spread"><h3>บล็อคที่ต้องขึ้น (${activeScreens(j).length} ลาย${j.screens.length > activeScreens(j).length ? ` · ยกเลิก ${j.screens.length - activeScreens(j).length}` : ''})</h3>
-    <button class="btn sm" data-a="labels" data-v="${j.id}" title="ลาเบล 20 × 2.2 cm เรียงต่อกันบนกระดาษสติกเกอร์ A4">พิมพ์ลาเบลติดบล็อค (${activeScreens(j).length})</button></div>
+    <span class="row" style="gap:8px">${j.screens.filter(canCancel).length >= 2 && !ui.selCancel ? '<button class="btn sm ghost bad-t" data-a="selmode">ยกเลิกหลายบล็อค</button>' : ''}
+    <button class="btn sm" data-a="labels" data-v="${j.id}" title="ลาเบล 20 × 2.2 cm เรียงต่อกันบนกระดาษสติกเกอร์ A4">พิมพ์ลาเบลติดบล็อค (${activeScreens(j).length})</button></span></div>
   ${waitFilm.length ? `<div class="card spread"><span><b>ยังไม่ทำฟิล์ม ${waitFilm.length} บล็อค</b><br><span class="muted small">เปิดหน้าทำฟิล์มพร้อมบล็อคเหล่านี้ เรียงลงแผ่นได้ร่วมกับงานอื่น</span></span>
     <a class="btn primary" href="/film/?add=${waitFilm.map(s => s.id).join(',')}">ทำฟิล์ม</a></div>` : ''}
+  ${ui.selCancel ? '<div class="selhint">แตะบล็อคที่จะยกเลิก แล้วกด "ยกเลิกที่เลือก" ด้านล่าง</div>' : ''}
   <div class="jobcard">${j.screens.slice().sort((a, b) => isCancelled(a) - isCancelled(b) || bySid(a, b)).map(s => jobBlockRow(j, s)).join('')}</div>
+  ${ui.selCancel ? selCancelBar() : ''}
   ${ui.arm === 'deljob' && jobStarted(j) ? `<div class="card delbox"><b>ใบงานนี้เริ่มงานไปแล้ว</b> <span class="muted small">(${esc(jobStartedText(j))}) ลบแล้วข้อมูลขึ้นกาว รูปตรวจ และการเชื่อมกับฟิล์มจะหายทั้งหมด</span>
     <div class="row"><input id="delconf" autocomplete="off" placeholder="พิมพ์ ${esc(j.no)} เพื่อยืนยัน" aria-label="พิมพ์เลขใบงานเพื่อยืนยันการลบ"><button class="btn bad" data-a="deljob" data-v="${j.id}">ลบใบงาน</button></div></div>`
   : `<div class="row"><button class="btn bad" data-a="deljob" data-v="${j.id}">${ui.arm === 'deljob' ? 'กดอีกครั้งเพื่อลบใบงานนี้' : 'ลบใบงาน'}</button></div>`}`;
@@ -1171,7 +1185,7 @@ function screenView() {
   // compensation, colours, artwork file) is locked until someone unlocks it on purpose (the film is then dropped)
   const gone = isCancelled(s), done = isDone(s) || gone, filmLock = !!s.film || done;
   const filmTag = waitingFile(s) ? '<span class="chip fl-wait">รอไฟล์จากลูกค้า</span>' : needsFilm(s) ? '<span class="chip fl-need">ยังไม่ทำฟิล์ม</span>' : s.film ? '<span class="chip fl-ok">ทำฟิล์มแล้ว</span>' : '';
-  let h = `<button class="btn ghost back" data-a="back">← กลับ</button>
+  let h = `${navRow(true)}
   <div class="spread shead"><div><h2>${esc(s.design || '(ยังไม่ตั้งชื่อ)')}</h2>
     <div class="small muted">${s.stencilId ? `<span class="sidtxt">${esc(s.stencilId)}</span> · ` : ''}${esc(j.no)} · ${esc(j.customer)} · <span class="${dueCls(j)}">${dueText(j)}</span></div></div>
     <span class="bstate">${filmTag}${chip(s.status)}<button class="btn sm ghost" data-a="labels" data-v="${j.id}" data-s="${s.id}">พิมพ์ลาเบล</button></span></div>
@@ -1303,7 +1317,7 @@ function settingsView() {
       <div class="row" style="justify-content:flex-end"><span class="err" id="uerr"></span><button class="btn ghost" data-a="ucancel">ยกเลิก</button></div></div>`;
   const fx = db.features || {};
   const stat = (on, name, what) => `<div class="urow"><span class="fstate ${on ? 'ok' : ''}">${on ? 'เชื่อมแล้ว' : 'ยังไม่เชื่อม'}</span><span><b>${name}</b><br><span class="muted small">${what}</span></span><span></span></div>`;
-  return `<button class="btn ghost back" data-a="back">← กลับ</button>
+  return `${navRow()}
   <h2>ตั้งค่า</h2>
   <div class="card">
     <div class="spread"><h3>สถานะระบบ</h3><span class="muted small">เวอร์ชัน <b>${esc(window.APP_VERSION || '-')}</b></span></div>
@@ -1575,12 +1589,35 @@ ${sheets.map(sh => `<div class="sheet">${sh.join('')}</div>`).join('')}
 /* ---------- actions ---------- */
 /* ---------- navigation + browser history: Android's back button / swipe-back steps back like "← กลับ" ---------- */
 // every page change (list → job → block …) is a history entry; filters and search stay in the same entry
-const navState = () => ({ app: 1, view: ui.view, jobId: ui.jobId, screenId: ui.screenId, backTo: ui.backTo, tab: ui.tab });
+// d = how many app pages are under this one in the browser history (0 = the first page this tab opened, e.g.
+// after a reload, coming back from the film page, or a /#screen= link). ← กลับ only uses history.back() when d > 0;
+// otherwise it goes to the parent page and replaces the entry, so it never leaves the app or loops.
+let navDepth = (history.state && history.state.app && history.state.d) || 0, goingHome = false;
+const navState = () => ({ app: 1, view: ui.view, jobId: ui.jobId, screenId: ui.screenId, backTo: ui.backTo, tab: ui.tab, d: navDepth });
+function navRow(withHome) {
+  return `<div class="navrow"><button class="btn ghost back" data-a="back">← กลับ</button>${withHome ? '<button class="btn ghost back" data-a="home">⌂ หน้าแรก</button>' : ''}</div>`;
+}
+const parentOf = () => ui.view === 'screen' && ui.jobId ? { view: 'job', screenId: null } : { view: 'list', jobId: null, screenId: null };
+// go somewhere without adding a history entry (the current entry becomes that page)
+function goReplace(view, o = {}) {
+  Object.assign(ui, { view, arm: null, selCancel: null }, o); render(); window.scrollTo(0, 0);
+  try { history.replaceState({ ...navState(), y: 0 }, ''); } catch (e) {}
+}
+function goBack() {
+  if (history.state && history.state.app && !history.state.overlay && (history.state.d || 0) > 0) history.back();
+  else { const p = parentOf(); goReplace(p.view, p); }
+}
+// home: back down to the first app page of this tab, as the job list (Back from there leaves the app, as usual)
+function goHome() {
+  if (ui.view === 'list') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (navDepth > 0) { goingHome = true; history.go(-navDepth); }
+  else goReplace('list', { jobId: null, screenId: null });
+}
 function go(view, o = {}) {
   const changes = view !== ui.view || ('jobId' in o && o.jobId !== ui.jobId) || ('screenId' in o && o.screenId !== ui.screenId);
   if (changes) try { history.replaceState({ ...(history.state || navState()), y: window.scrollY }, ''); } catch (e) {}   // come back to the same scroll spot
-  Object.assign(ui, { view, arm: null }, o); render(); window.scrollTo(0, 0);
-  try { if (changes) history.pushState(navState(), ''); else history.replaceState({ ...navState(), y: 0 }, ''); } catch (e) {}
+  Object.assign(ui, { view, arm: null, selCancel: null }, o); render(); window.scrollTo(0, 0);
+  try { if (changes) { navDepth++; history.pushState(navState(), ''); } else history.replaceState({ ...navState(), y: 0 }, ''); } catch (e) {}
 }
 // overlays (photo, full-screen viewer) also take a history entry, so back closes them first
 function openOverlay() { try { history.pushState({ ...navState(), overlay: 1 }, ''); } catch (e) {} }
@@ -1594,15 +1631,18 @@ window.addEventListener('popstate', e => {
   const st = e.state;
   if (closeOverlays() && st && st.app) return;   // the back press closed a photo / full-screen view
   if (!st || !st.app || !ui.user) return;
-  ui.attachChoice = null; ui.attachOpen = false; ui.replaceArt = null;
+  navDepth = st.d || 0;
+  ui.attachChoice = null; ui.attachOpen = false; ui.replaceArt = null; ui.selCancel = null;
+  if (goingHome) { goingHome = false; if (st.view !== 'list') { goReplace('list', { jobId: null, screenId: null }); return; } }
   Object.assign(ui, { view: st.view || 'list', jobId: st.jobId || null, screenId: st.screenId || null, backTo: st.backTo || 'list', tab: st.tab || ui.tab, arm: null });
+  if (!viewExists()) Object.assign(ui, parentOf());
   render(); window.scrollTo(0, st.y || 0); requestAnimationFrame(() => window.scrollTo(0, st.y || 0));
 });
 try { history.scrollRestoration = 'manual'; if (!history.state || !history.state.app) history.replaceState(navState(), ''); } catch (e) {}   // the app restores the scroll spot itself
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
   const a = el.dataset.a, v = el.dataset.v;
-  if (a !== 'deljob' && a !== 'unlockfilm' && a !== 'cancelscreen' && a !== 'delfile' && a !== 'rmart' && a !== 'artdel') ui.arm = null;
+  if (a !== 'deljob' && a !== 'unlockfilm' && a !== 'cancelscreen' && a !== 'selapply' && a !== 'delfile' && a !== 'rmart' && a !== 'artdel') ui.arm = null;
   const cur = () => find(ui.jobId, ui.screenId);
   switch (a) {
     case 'pick': ui.pickUser = v; ui.pin = ''; ui.pinErr = ''; render(); break;
@@ -1680,7 +1720,28 @@ document.addEventListener('click', async e => {
       else d.screens.push(screenFromArt(a));
       render(); break;
     }
-    case 'back': if (history.length > 1 && history.state && history.state.app && history.state.view === ui.view && ui.view !== 'list') history.back(); else go(ui.view === 'screen' && ui.backTo === 'job' ? 'job' : 'list'); break;
+    case 'back': goBack(); break;
+    case 'home': goHome(); break;
+    case 'selmode': ui.selCancel = new Set(); ui.selWhy = ''; render(); break;
+    case 'selclose': ui.selCancel = null; render(); break;
+    case 'selcancel': { if (!ui.selCancel) break; ui.selWhy = ($('#selwhy') || {}).value || ''; ui.selCancel.has(v) ? ui.selCancel.delete(v) : ui.selCancel.add(v); render(); break; }
+    case 'selapply': {
+      if (!ui.selCancel || !ui.selCancel.size) break;
+      ui.selWhy = ($('#selwhy') || {}).value || '';
+      if (ui.arm !== 'selapply') { ui.arm = 'selapply'; render(); break; }
+      ui.arm = null;
+      const { j } = find(ui.jobId); if (!j) break;
+      const why = ui.selWhy.trim(), list = j.screens.filter(s => ui.selCancel.has(s.id) && canCancel(s));
+      let ok = 0;
+      for (const s of list) {
+        s.cancel = { by: ui.user.name, at: Date.now(), reason: why, from: s.status };
+        s.status = 'cancelled'; logEv(s, 'ยกเลิกบล็อค' + (why ? ' · ' + why : ''));
+        if (await saveScreen(s)) ok++;
+      }
+      ui.selCancel = null; ui.selWhy = '';
+      toast(ok === list.length ? `ยกเลิก ${ok} บล็อคแล้ว` : `ยกเลิกได้ ${ok} จาก ${list.length} บล็อค ลองอีกครั้ง`);
+      render(); break;
+    }
     case 'newjob':
       ui.draft = { customer: '', specApplied: '', date: localDate(), due: localDate(Date.now() + 3 * 864e5), note: '', screens: [] };
       go('newjob'); break;
@@ -1733,7 +1794,7 @@ document.addEventListener('click', async e => {
       if (ui.arm !== 'deljob') { ui.arm = 'deljob'; render(); if (jobStarted(j)) { const i = $('#delconf'); if (i) i.focus(); } break; }
       // a job with work already done needs its number typed in
       if (jobStarted(j)) { const typed = (($('#delconf') || {}).value || '').trim().toUpperCase(); if (typed !== String(j.no).toUpperCase()) { ui.arm = 'deljob'; toast('พิมพ์เลขใบงาน ' + j.no + ' ให้ตรงก่อนลบ'); break; } }
-      try { await api('DELETE', '/jobs/' + v); await loadData(); toast('ลบใบงานแล้ว'); go('list'); } catch (x) { toast(x.message); }
+      try { await api('DELETE', '/jobs/' + v); await loadData(); toast('ลบใบงานแล้ว'); goBack(); } catch (x) { toast(x.message); }
       break;
     }
     case 'install': {
@@ -1759,7 +1820,7 @@ document.addEventListener('click', async e => {
       const { s } = cur();
       const miss = qcMissing(s); if (miss.length) { const e2 = $('#cerr'); if (e2) e2.textContent = 'ยังส่งตรวจไม่ได้: ' + miss.join(' · '); toast('ยังส่งตรวจไม่ได้: ' + miss.join(' · ')); return; }
       s.status = 'qc'; logEv(s, 'ส่งตรวจ');
-      if (await saveScreen(s)) { toast('ส่งให้ฝ่ายตรวจแล้ว'); go('list'); }
+      if (await saveScreen(s)) { toast('ส่งให้ฝ่ายตรวจแล้ว'); goBack(); }
       break;
     }
     case 'delph': {
@@ -1790,14 +1851,14 @@ document.addEventListener('click', async e => {
       if (miss.length) return $('#qerr').textContent = 'ยังไม่มีรูป: ' + miss.join(', ');
       if (QC_CHECKS.some(([k]) => !s.qc.checks[k])) return $('#qerr').textContent = 'ติ๊กรายการตรวจให้ครบ';
       Object.assign(s.qc, { by: ui.user.name, at: Date.now() }); s.status = 'sent'; logEv(s, 'ตรวจสอบและจัดส่งแล้ว');
-      if (await saveScreen(s)) { toast('ตรวจสอบและจัดส่งแล้ว'); go('list'); }
+      if (await saveScreen(s)) { toast('ตรวจสอบและจัดส่งแล้ว'); goBack(); }
       break;
     }
     case 'rework': {
       const { s } = cur();
       if (!s.qc.note.trim()) return $('#qerr').textContent = 'ระบุเหตุผลที่ตีกลับในหมายเหตุ';
       Object.assign(s.qc, { by: ui.user.name, at: Date.now() }); s.status = 'rework'; logEv(s, 'ตีกลับแก้ไข');
-      if (await saveScreen(s)) { toast('ตีกลับให้ฝ่ายขึ้นบล็อคแล้ว'); go('list'); }
+      if (await saveScreen(s)) { toast('ตีกลับให้ฝ่ายขึ้นบล็อคแล้ว'); goBack(); }
       break;
     }
     case 'uadd': ui.editUser = { name: '', role: 'artwork', pin: '', active: true }; render(); break;
@@ -2023,9 +2084,25 @@ async function takeShared() {
 function openFromHash() {
   if (location.hash === '#films' && ui.user) { history.replaceState(null, '', location.pathname + location.search); return; }   // old link: the job list
   const m = location.hash.match(/^#screen=([\w-]+)$/); if (!m || !ui.user) return;
-  history.replaceState(null, '', location.pathname + location.search);
-  const x = allScreens().find(y => y.s.id === m[1]); if (!x) return;
-  go('screen', { jobId: x.j.id, screenId: x.s.id, backTo: 'job' });
+  const x = allScreens().find(y => y.s.id === m[1]);
+  try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+  if (!x) return;
+  goReplace('screen', { jobId: x.j.id, screenId: x.s.id, backTo: 'job' });
 }
-if (token) loadData().then(() => { if (!ui.user) loadUsers(); else { takeShared(); openFromHash(); } }); else loadUsers();
+function restoreFromHistory() {
+  const st = history.state; if (!st || !st.app || !st.view || st.view === 'list' || location.hash || /[?&]share=/.test(location.search)) return;
+  Object.assign(ui, { view: st.view, jobId: st.jobId || null, screenId: st.screenId || null, backTo: st.backTo || 'list', tab: st.tab || ui.tab });
+  if (st.view === 'newjob' && !ui.draft) ui.view = 'list';
+  if (!viewExists()) Object.assign(ui, parentOf());
+  if (!viewExists()) Object.assign(ui, { view: 'list', jobId: null, screenId: null });
+  render(); requestAnimationFrame(() => window.scrollTo(0, st.y || 0));
+}
+// the job / block of a history entry may have been deleted meanwhile
+function viewExists() {
+  if (ui.view === 'job') return !!find(ui.jobId).j;
+  if (ui.view === 'screen') return !!find(ui.jobId, ui.screenId).s;
+  if (ui.view === 'newjob') return !!ui.draft;
+  return true;
+}
+if (token) loadData().then(() => { if (!ui.user) loadUsers(); else { restoreFromHistory(); takeShared(); openFromHash(); } }); else loadUsers();
 })();
