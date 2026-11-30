@@ -50,6 +50,7 @@ One page, no tabs: the job list. The top bar has ติดตั้งแอป 
    - **Film group**: compensation and the colours to leave out.
      - It sets the compensation (auto = target × factor / manual µm / none) and the colours to leave out.
      - These are saved as `screen.filmPrep = {mode, manualUm, notArt[]}`. Thickness always comes from the screen's `target`.
+     - The auto factor comes from the film settings, which `loadData()` fetches with every `/api/data` load (`filmSetCache`), so every device shows the same number (before, a device that had not opened the film tools showed the default 0.5). Once a block has a film, the compensation shown is the film's own `s.film.compUm` ("ตามฟิล์ม").
 3. **Films** (no tab; there is no film-history list any more):
    - **Film number**: every saved film gets `info.no` = `FM-<Thai YY><MM>-<NNN>` from the `settings.fseq` counter. The file name is `<no>_<YYYY-MM-DD>_<HHMM>.pdf`.
    - **Snapshot**: the saved PDF never changes. `info.items[]` also keeps each block as it was (stencilId, design, customer, customerRef, jobNo, sizes, frameSource, mesh, frame, emulsion, thick, compUm, mode, `preview` and `orig` file ids, origName, page) and where it sits on the sheet (`place {si, x, y, w, h, W, H, rot, bbox}`).

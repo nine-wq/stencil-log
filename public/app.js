@@ -54,7 +54,9 @@ function signOutLocal() { token = null; try { localStorage.removeItem(TOKEN_KEY)
 async function loadUsers() { try { db.users = await api('GET', '/users'); } catch (e) { db.users = []; } render(); }
 async function loadData(quiet) {
   try {
-    const d = await api('GET', '/data');
+    // film settings come with every load: the auto compensation (thickness × factor) must be the same on every device
+    const [d, fs] = await Promise.all([api('GET', '/data'), api('GET', '/film-settings').catch(() => null)]);
+    if (fs && fs.film) { filmSetCache = { ...FILM_DEF, ...fs.film }; filmSetP = Promise.resolve(filmSetCache); }
     db.master = d.master; db.jobs = d.jobs; db.artworks = d.artworks || []; db.stencilNext = d.stencilNext || 1; ui.user = d.me;
     keepRecentPhotos();
     Object.assign(db.files, d.files || {}); db.features = d.features || {};
@@ -442,12 +444,14 @@ function jobCard(j, ss) {
 // short form for the home list rows: ชดเชย 250 µm / ชดเชย 200 µm (เอง) / ไม่ชดเชย
 function compShort(s) {
   const p = prepOf(s);
+  if (s.film && s.film.compUm != null && p.mode !== 'none') return `ชดเชย <span class="num">${esc(s.film.compUm)} µm</span>`;
   if (p.mode === 'none') return 'ไม่ชดเชย';
   if (p.mode === 'manual') return `ชดเชย <span class="num">${esc(p.manualUm)} µm</span> (เอง)`;
   return `ชดเชย <span class="num">${Math.round((+s.target || 0) * filmFactor())} µm</span>`;
 }
 function compText(s) {
   const p = prepOf(s);
+  if (s.film && s.film.compUm != null && p.mode !== 'none') return `${esc(s.film.compUm)} µm <span class="muted">(ตามฟิล์ม)</span>`;
   if (p.mode === 'none') return 'ไม่ชดเชย';
   if (p.mode === 'manual') return `${esc(p.manualUm)} µm <span class="muted">(ระบุเอง)</span>`;
   return `${Math.round((+s.target || 0) * filmFactor())} µm <span class="muted">(อัตโนมัติ)</span>`;
