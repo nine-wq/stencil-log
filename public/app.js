@@ -1,14 +1,14 @@
 (function () {
 'use strict';
 // ทุกคนทำได้ทุกขั้นตอน (ยังไม่แยกสิทธิ์ตามฝ่าย)
-const STATUS = { ordered: 'รอขึ้นบล็อค', coating: 'กำลังขึ้นกาว', qc: 'รอตรวจ', rework: 'ตีกลับแก้ไข', ready: 'ตรวจสอบและจัดส่งแล้ว', sent: 'ตรวจสอบและจัดส่งแล้ว' };   // ready = old data from before the merge
+const STATUS = { ordered: 'รอขึ้นบล็อค', coating: 'กำลังขึ้นกาว', qc: 'รอตรวจ', rework: 'ตีกลับแก้ไข', ready: 'ตรวจสอบและจัดส่งแล้ว', sent: 'ตรวจสอบและจัดส่งแล้ว', cancelled: 'ยกเลิก' };   // ready = old data from before the merge
 const QC_CHECKS = [['detail', 'รายละเอียดลายครบถ้วน'], ['clean', 'ไม่มีตำหนิ ตามด รอยฝุ่น'], ['tape', 'เทปติดเรียบร้อย']];
 // required QC photos (screen.photoKind[photoId] = kind); any other photo is "อื่น ๆ"
 const QC_PHOTOS = [['front', 'ด้านหน้าบล็อค', 'ถ่ายพร้อมที่วัดความหนา วางกลางบล็อค'], ['label', 'ด้านข้างติดลาเบล', 'ให้เห็นลาเบลชัด']];
 const photoKindOf = (s, p) => (s.photoKind || {})[p.id] || 'other';
 // ตัวกรองหน้าแรก
 const FILTERS = [
-  ['all', 'ทั้งหมด', () => true],
+  ['all', 'ทั้งหมด', () => true],   // cancelled blocks show here (dimmed, last) but are not counted
   ['film', 'รอทำฟิล์ม', s => needsFilm(s)],
   ['coat', 'ขึ้นบล็อค', s => ['ordered', 'coating', 'rework'].includes(s.status)],
   ['qc', 'รอตรวจ', s => s.status === 'qc'],
@@ -16,6 +16,9 @@ const FILTERS = [
 ];
 // "ตรวจสอบและจัดส่งแล้ว": QC passed = done (old 'ready' blocks count as done too)
 function isDone(s) { return s.status === 'sent' || s.status === 'ready'; }
+// ยกเลิก: a block taken out of the job (kept for the record, no more work, film or labels)
+const isCancelled = s => s.status === 'cancelled';
+const activeScreens = j => j.screens.filter(s => !isCancelled(s));
 const TOKEN_KEY = 'stencil-token';
 
 const $ = s => document.querySelector(s);
@@ -234,7 +237,7 @@ const tol = () => (db.master && db.master.tolerance) || 10;
 const defTarget = () => '';
 // days left to the due date, counted in calendar days (0 = due today, negative = late); null = no due date or already sent
 function dueDays(j) {
-  if (!j.due || j.sentAt || (j.screens || []).every(isDone)) return null;
+  if (!j.due || j.sentAt || (j.screens || []).every(s => isDone(s) || isCancelled(s))) return null;
   const t0 = new Date(); t0.setHours(0, 0, 0, 0);
   return Math.round((new Date(j.due + 'T00:00').getTime() - t0.getTime()) / 864e5);
 }
@@ -247,7 +250,7 @@ function dueText(j) {
 }
 const chip = st => `<span class="chip st-${st}">${STATUS[st]}</span>`;
 // short chips for the job list rows (full wording in the tooltip)
-const STATUS_SHORT = { ordered: 'รอขึ้น', coating: 'กำลังขึ้น', qc: 'รอตรวจ', rework: 'ตีกลับ', ready: 'เสร็จแล้ว', sent: 'เสร็จแล้ว' };
+const STATUS_SHORT = { ordered: 'รอขึ้น', coating: 'กำลังขึ้น', qc: 'รอตรวจ', rework: 'ตีกลับ', ready: 'เสร็จแล้ว', sent: 'เสร็จแล้ว', cancelled: 'ยกเลิก' };
 const chipShort = st => `<span class="chip st-${st}" title="${STATUS[st]}">${STATUS_SHORT[st] || STATUS[st]}</span>`;
 function delta(v, target) {
   if (v === '' || v == null || !target) return '';
@@ -367,9 +370,9 @@ function homeResults() {
   const hits = db.jobs.map(j => {
     let ss = j.screens.filter(test);
     if (q.length) { const jt = jobText(j); ss = ss.filter(s => matches(jt + ' ' + screenText(s), q)); }
-    return { j, ss: ss.sort(bySid), t: jobTs(j) };
+    return { j, ss: ss.sort((a, b) => isCancelled(a) - isCancelled(b) || bySid(a, b)), t: jobTs(j) };
   }).filter(x => x.ss.length).sort((a, b) => b.t - a.t || (b.j.createdAt || 0) - (a.j.createdAt || 0));
-  const count = t => q.length ? hits.reduce((n, x) => n + x.j.screens.filter(t).filter(s => x.ss.includes(s) || matches(jobText(x.j) + ' ' + screenText(s), q)).length, 0) : allScreens().filter(x => t(x.s)).length;
+  const count = t => q.length ? hits.reduce((n, x) => n + x.j.screens.filter(t).filter(s => !isCancelled(s)).filter(s => x.ss.includes(s) || matches(jobText(x.j) + ' ' + screenText(s), q)).length, 0) : allScreens().filter(x => !isCancelled(x.s) && t(x.s)).length;
   // แสดงทีละ HOME_PAGE ใบงาน (ล่าสุดก่อน) กด "แสดงเพิ่ม" เพื่อดูเก่ากว่านี้; เปลี่ยนตัวกรองหรือคำค้นแล้วเริ่มนับใหม่
   const limit = ui.homeLimit || HOME_PAGE, shown = hits.slice(0, limit), more = hits.length - shown.length;
   // จัดกลุ่มตามวันที่รับงาน (กลุ่มแรกที่เข้าเงื่อนไข)
@@ -457,7 +460,7 @@ function jobBlockRow(j, s) {
     : s.film ? `<span class="chip fl-ok" title="ทำฟิล์มแล้ว ${esc(fmtT(s.film.at))}">ทำฟิล์มแล้ว</span>`
     : needsFilm(s) ? '<span class="chip fl-need">ยังไม่ทำฟิล์ม</span>' : '';
   const rounds = ['ordered', 'coating', 'rework'].includes(s.status) && s.coats.length ? `<span class="rounds" title="ขึ้นกาวแล้ว ${s.coats.length} รอบ">× ${s.coats.length}</span>` : '';
-  return `<button class="brow jr" data-a="openscreen" data-j="${j.id}" data-v="${s.id}">
+  return `<button class="brow jr${isCancelled(s) ? ' gone' : ''}" data-a="openscreen" data-j="${j.id}" data-v="${s.id}">
     ${s.preview ? `<img class="thumb" src="${fileUrl(s.preview, true)}" alt="" loading="lazy">` : '<span class="thumb none" aria-hidden="true"></span>'}
     <span class="bt">
       <b>${esc(s.design || '(ยังไม่ตั้งชื่อ)')}</b>
@@ -478,7 +481,7 @@ function jobBlockRow(j, s) {
 }
 function blockRow(j, s) {
   const canCoat = ['ordered', 'coating', 'rework'].includes(s.status);
-  const row = `<div class="brow" role="button" tabindex="0" data-a="openscreen" data-j="${j.id}" data-v="${s.id}">
+  const row = `<div class="brow${isCancelled(s) ? ' gone' : ''}" role="button" tabindex="0" data-a="openscreen" data-j="${j.id}" data-v="${s.id}">
     ${s.preview ? `<img class="thumb" src="${fileUrl(s.preview, true)}" alt="" loading="lazy">` : '<span class="thumb none" aria-hidden="true"></span>'}
     <span class="bt"><b>${esc(s.design || '(ยังไม่ตั้งชื่อ)')}</b>${s.stencilId ? `<span class="sidtxt">${esc(s.stencilId)}</span>` : ''}
       <span class="muted small bl">${s.frameSource === 'customer' ? '<span class="fsrc">เดิม</span>' : '<span class="fnew">ใหม่</span>'} · <span class="num">${esc(s.mesh)}</span> · <span class="num">${esc(s.target)} µm</span>${(s.sizes || []).length ? ` · ${esc(s.sizes.join(', '))}` : ''}</span></span>
@@ -549,7 +552,7 @@ function newJobView() {
   <div class="row" style="justify-content:flex-end"><span class="err" id="jerr"></span><button class="btn primary" data-a="savejob" ${ui.busy ? 'disabled' : ''}>บันทึกและส่งให้ฝ่ายขึ้นบล็อค</button></div>`;
 }
 /* --- บล็อครอไฟล์จากลูกค้า: ลูกค้าแจ้งว่าจะมีลายนี้ แต่ยังไม่ส่งไฟล์ เปิดใบงานไปก่อน แล้วเพิ่มไฟล์ทีหลัง --- */
-const waitingFile = s => !s.artworkId && !(s.originals || []).length && s.status !== 'sent';
+const waitingFile = s => !s.artworkId && !(s.originals || []).length && s.status !== 'sent' && !isCancelled(s);
 function waitFileBox(t, s) {
   return `<div class="waitfile">
     <b>รอไฟล์จากลูกค้า</b>
@@ -660,7 +663,7 @@ function allCustomers() {
   return [...set];
 }
 function needsFilm(s) {
-  if (!s.artworkId || s.film || s.status === 'sent') return false;
+  if (!s.artworkId || s.film || s.status === 'sent' || isCancelled(s)) return false;
   const a = artOf(s.artworkId); return !!(a && a.filmable);
 }
 const screensUsing = id => allScreens().filter(x => x.s.artworkId === id);
@@ -1111,7 +1114,7 @@ function filmSettingsCard() {
 }
 
 // work already done on a job (coat rounds, film, QC, photos): deleting it then needs the job number typed in
-const jobStarted = j => j.screens.some(s => s.coats.length || s.film || s.photos.length || s.status !== 'ordered');
+const jobStarted = j => j.screens.some(s => s.coats.length || s.film || s.photos.length || !['ordered', 'cancelled'].includes(s.status));
 function jobStartedText(j) {
   const ss = j.screens, n = f => ss.filter(f).length, out = [];
   if (n(s => s.coats.length)) out.push(`ขึ้นกาวแล้ว ${n(s => s.coats.length)} บล็อค`);
@@ -1134,11 +1137,11 @@ function jobView() {
     <div class="field"><label for="j-note">รายละเอียด / ข้อควรระวัง</label><textarea id="j-note" data-jf="note" data-v="${j.id}" placeholder="เช่น ชนิดหมึก งานเส้นเล็ก">${esc(j.note || '')}</textarea></div>
     <span class="muted small">สั่งโดย ${esc(j.createdBy)} · ${fmtT(j.createdAt)}${j.sentAt ? ` · ส่งลูกค้า ${fmtT(j.sentAt)}` : ''}</span>
   </div>
-  <div class="spread"><h3>บล็อคที่ต้องขึ้น (${j.screens.length} ลาย)</h3>
-    <button class="btn sm" data-a="labels" data-v="${j.id}" title="ลาเบล 20 × 2.2 cm เรียงต่อกันบนกระดาษสติกเกอร์ A4">พิมพ์ลาเบลติดบล็อค (${j.screens.length})</button></div>
+  <div class="spread"><h3>บล็อคที่ต้องขึ้น (${activeScreens(j).length} ลาย${j.screens.length > activeScreens(j).length ? ` · ยกเลิก ${j.screens.length - activeScreens(j).length}` : ''})</h3>
+    <button class="btn sm" data-a="labels" data-v="${j.id}" title="ลาเบล 20 × 2.2 cm เรียงต่อกันบนกระดาษสติกเกอร์ A4">พิมพ์ลาเบลติดบล็อค (${activeScreens(j).length})</button></div>
   ${waitFilm.length ? `<div class="card spread"><span><b>ยังไม่ทำฟิล์ม ${waitFilm.length} บล็อค</b><br><span class="muted small">เปิดหน้าทำฟิล์มพร้อมบล็อคเหล่านี้ เรียงลงแผ่นได้ร่วมกับงานอื่น</span></span>
     <a class="btn primary" href="/film/?add=${waitFilm.map(s => s.id).join(',')}">ทำฟิล์ม</a></div>` : ''}
-  <div class="jobcard">${j.screens.slice().sort(bySid).map(s => jobBlockRow(j, s)).join('')}</div>
+  <div class="jobcard">${j.screens.slice().sort((a, b) => isCancelled(a) - isCancelled(b) || bySid(a, b)).map(s => jobBlockRow(j, s)).join('')}</div>
   ${ui.arm === 'deljob' && jobStarted(j) ? `<div class="card delbox"><b>ใบงานนี้เริ่มงานไปแล้ว</b> <span class="muted small">(${esc(jobStartedText(j))}) ลบแล้วข้อมูลขึ้นกาว รูปตรวจ และการเชื่อมกับฟิล์มจะหายทั้งหมด</span>
     <div class="row"><input id="delconf" autocomplete="off" placeholder="พิมพ์ ${esc(j.no)} เพื่อยืนยัน" aria-label="พิมพ์เลขใบงานเพื่อยืนยันการลบ"><button class="btn bad" data-a="deljob" data-v="${j.id}">ลบใบงาน</button></div></div>`
   : `<div class="row"><button class="btn bad" data-a="deljob" data-v="${j.id}">${ui.arm === 'deljob' ? 'กดอีกครั้งเพื่อลบใบงานนี้' : 'ลบใบงาน'}</button></div>`}`;
@@ -1154,13 +1157,13 @@ function screenView() {
   const m = db.master, a = s.artworkId ? artOf(s.artworkId) : null, edit = canCoat;
   // locks: a finished block is read-only; once a film is made, what the film was made from (thickness,
   // compensation, colours, artwork file) is locked until someone unlocks it on purpose (the film is then dropped)
-  const done = isDone(s), filmLock = !!s.film || done;
+  const gone = isCancelled(s), done = isDone(s) || gone, filmLock = !!s.film || done;
   const filmTag = waitingFile(s) ? '<span class="chip fl-wait">รอไฟล์จากลูกค้า</span>' : needsFilm(s) ? '<span class="chip fl-need">ยังไม่ทำฟิล์ม</span>' : s.film ? '<span class="chip fl-ok">ทำฟิล์มแล้ว</span>' : '';
   let h = `<button class="btn ghost back" data-a="back">← กลับ</button>
   <div class="spread shead"><div><h2>${esc(s.design || '(ยังไม่ตั้งชื่อ)')}</h2>
     <div class="small muted">${s.stencilId ? `<span class="sidtxt">${esc(s.stencilId)}</span> · ` : ''}${esc(j.no)} · ${esc(j.customer)} · <span class="${dueCls(j)}">${dueText(j)}</span></div></div>
     <span class="bstate">${filmTag}${chip(s.status)}<button class="btn sm ghost" data-a="labels" data-v="${j.id}" data-s="${s.id}">พิมพ์ลาเบล</button></span></div>
-  ${statusSteps(s)}
+  ${gone ? cancelCard(s) : statusSteps(s)}
   ${j.note ? `<div class="card small"><span class="label">หมายเหตุจากอาร์ทเวิร์ค</span><br>${esc(j.note)}</div>` : ''}
   ${s.status === 'rework' && s.qc.note ? `<div class="card" style="border-color:var(--bad)"><span class="label" style="color:var(--bad)">เหตุผลที่ตีกลับ</span><br>${esc(s.qc.note)} <span class="muted small">— ${esc(s.qc.by)} ${fmtT(s.qc.at)}</span></div>` : ''}`;
 
@@ -1235,11 +1238,21 @@ function screenView() {
     </div>`;
   }
   if (s.log.length) h += `<div class="timeline"><span class="label">ประวัติ</span>${s.log.map(l => `<span><span class="num">${fmtT(l[0])}</span> · ${esc(l[1])} · ${esc(l[2])}</span>`).join('')}</div>`;
+  if (!done) h += ui.arm === 'cancelscreen'
+    ? `<div class="card delbox"><b>ยกเลิกบล็อคนี้?</b><span class="muted small">บล็อคจะออกจากงานที่ต้องทำ รายการรอฟิล์ม และลาเบล ข้อมูลเดิมยังเก็บไว้ และเรียกคืนได้ภายหลัง</span>
+      <div class="row"><input id="cancelwhy" autocomplete="off" placeholder="เหตุผล เช่น ลูกค้ายกเลิกลายนี้" aria-label="เหตุผลที่ยกเลิก"><button class="btn bad" data-a="cancelscreen">ยืนยันยกเลิก</button></div></div>`
+    : '<div class="row cancelrow"><button class="btn ghost bad-t" data-a="cancelscreen">ยกเลิกบล็อคนี้</button></div>';
   const nb = nextStep(s);
   if (nb) h += `<div class="nextpad" aria-hidden="true"></div><div class="nextbar" role="region" aria-label="ขั้นต่อไป"><div class="wrap">${nb}</div></div>`;
   return h;
 }
 // where the block is: รอขึ้นบล็อค → กำลังขึ้นกาว → รอตรวจ → เสร็จแล้ว (ตีกลับ sits on the coating step, in red)
+// a cancelled block: why, who, when, and the way back
+function cancelCard(s) {
+  const c = s.cancel || {};
+  return `<div class="card cancelcard"><div><b>ยกเลิกบล็อคนี้แล้ว</b>${c.reason ? ` · ${esc(c.reason)}` : ''}<br><span class="muted small">${esc(c.by || '')}${c.at ? ' · ' + fmtT(c.at) : ''} · ไม่นับในงานที่ต้องทำ รายการรอฟิล์ม และลาเบล</span></div>
+    <button class="btn sm" data-a="restorescreen">เรียกคืนบล็อค</button></div>`;
+}
 function statusSteps(s) {
   const at = { ordered: 0, coating: 1, rework: 1, qc: 2, ready: 3, sent: 3 }[s.status] ?? 0;
   const names = ['รอขึ้นบล็อค', s.status === 'rework' ? 'ตีกลับ ขึ้นใหม่' : 'กำลังขึ้นกาว', 'รอตรวจ', 'เสร็จแล้ว'];
@@ -1577,7 +1590,7 @@ try { history.scrollRestoration = 'manual'; if (!history.state || !history.state
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
   const a = el.dataset.a, v = el.dataset.v;
-  if (a !== 'deljob' && a !== 'unlockfilm' && a !== 'delfile' && a !== 'rmart' && a !== 'artdel') ui.arm = null;
+  if (a !== 'deljob' && a !== 'unlockfilm' && a !== 'cancelscreen' && a !== 'delfile' && a !== 'rmart' && a !== 'artdel') ui.arm = null;
   const cur = () => find(ui.jobId, ui.screenId);
   switch (a) {
     case 'pick': ui.pickUser = v; ui.pin = ''; ui.pinErr = ''; render(); break;
@@ -1677,6 +1690,23 @@ document.addEventListener('click', async e => {
       } catch (x) { ui.busy = false; render(); toast('สร้างใบงานไม่สำเร็จ: ' + x.message); }
       break;
     }
+    case 'cancelscreen': {
+      if (ui.arm !== 'cancelscreen') { ui.arm = 'cancelscreen'; render(); const i = $('#cancelwhy'); if (i) i.focus(); break; }
+      ui.arm = null;
+      const { s } = cur(); if (!s || isDone(s) || isCancelled(s)) break;
+      const why = (($('#cancelwhy') || {}).value || '').trim();
+      s.cancel = { by: ui.user.name, at: Date.now(), reason: why, from: s.status };
+      s.status = 'cancelled'; logEv(s, 'ยกเลิกบล็อค' + (why ? ' · ' + why : ''));
+      if (await saveScreen(s)) toast('ยกเลิกบล็อคแล้ว');
+      render(); break;
+    }
+    case 'restorescreen': {
+      const { s } = cur(); if (!s || !isCancelled(s)) break;
+      s.status = (s.cancel && STATUS[s.cancel.from] && s.cancel.from !== 'cancelled') ? s.cancel.from : 'ordered';
+      delete s.cancel; logEv(s, 'เรียกคืนบล็อค · กลับไปเป็น ' + STATUS[s.status]);
+      if (await saveScreen(s)) toast('เรียกคืนบล็อคแล้ว');
+      render(); break;
+    }
     case 'unlockfilm': {
       if (ui.arm !== 'unlockfilm') { ui.arm = 'unlockfilm'; render(); break; }
       ui.arm = null;
@@ -1705,7 +1735,7 @@ document.addEventListener('click', async e => {
     case 'coat': { const { s } = cur(); await addCoat(s); break; }
     case 'bigtext': { try { localStorage.setItem('stencil-big', v); } catch (x) {} document.documentElement.classList.toggle('big', v === '1'); render(); break; }
     case 'goqc': { const c = document.getElementById('qccard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
-    case 'labels': { const { j } = find(v); if (j) printLabels(j, el.dataset.s ? j.screens.filter(x => x.id === el.dataset.s) : j.screens); break; }
+    case 'labels': { const { j } = find(v); if (j) { const list = el.dataset.s ? j.screens.filter(x => x.id === el.dataset.s) : activeScreens(j); if (list.length) printLabels(j, list); else toast('ไม่มีบล็อคให้พิมพ์ลาเบล'); } break; }
     case 'quickcoat': {   // the same as "+ ขึ้นกาว" on the block page, straight from the job list
       const { s } = find(el.dataset.j, v); if (!s) break;
       const last = s.coats[s.coats.length - 1];

@@ -1310,6 +1310,7 @@ html.big { font-size: 18px }
     for (const j of d.jobs) for (const s of j.screens) {
       const a = s.artworkId && arts.get(s.artworkId);
       if (!a || !a.filmable || !a.file) continue;
+      if (s.status === 'cancelled') continue;   // ยกเลิก: never on a film
       if (!all && (s.film || s.status === 'sent')) continue;
       out.push({ j, s, a });
     }

@@ -76,6 +76,8 @@ One page, no tabs: the job list. The top bar has ติดตั้งแอป 
 - The new/customer stencil switch follows the spec rule (editable only while ordered/coating/rework).
 - Deleting a job (`deljob`): a job with no work done = tap twice; a job with work done (`jobStarted`: coat rounds, film, photos, or status past ordered) shows `.delbox` with what was done and needs the job number typed (`#delconf`, case-insensitive).
 
+**Cancel a block (ยกเลิก)**: status `cancelled` (`isCancelled`, chip "ยกเลิก"). On the screen page, below the history, "ยกเลิกบล็อคนี้" (not for finished blocks) opens a `.delbox` with an optional reason (`#cancelwhy`) and "ยืนยันยกเลิก": it saves `screen.cancel = {by, at, reason, from}` and logs it. A cancelled block is read-only (like a finished one), shows `cancelCard` (reason, who, when, "เรียกคืนบล็อค" → back to `cancel.from`, else ordered) in place of the status steps, and has no next-step bar. It is left out of: the filter counts and every filter except ทั้งหมด (there it is dimmed `.brow.gone` and sorted last), `needsFilm` / the film page queue, `waitingFile`, the job's label button ("บล็อคที่ต้องขึ้น (n ลาย · ยกเลิก m)", `activeScreens`), the late/due text, and `jobStarted`. A film already made stays linked as a record.
+
 **Date boxes** (`dateInput`): every type=date box shows DD/MM/YYYY text over the native input (the browser would show its own language order, e.g. 10/30/2026); tapping opens the calendar (`showPicker`).
 
 **Offline / text size** (`public/update.js`, both pages): an orange bar at the top while the device has no signal (`online`/`offline` events). ⚙ ขนาดตัวหนังสือ ปกติ / ใหญ่ is per device (`localStorage['stencil-big']`, `html.big` = 18 px rem base, set by an inline script in the page head before the first paint).

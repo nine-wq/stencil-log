@@ -526,3 +526,11 @@ body:has(.nextbar) .toast{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .delbox .row{display:flex;gap:8px;flex-wrap:wrap}
 .delbox input{flex:1;min-width:180px}
 .grp select:disabled,.grp input:disabled{opacity:.6;cursor:default}
+
+/* ยกเลิก: a block taken out of its job */
+.chip.st-cancelled{background:var(--sunk);color:var(--muted)}
+.brow.gone{opacity:.5}
+.brow.gone .bt b{text-decoration:line-through}
+.cancelcard{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-color:var(--line);background:var(--sunk)}
+.cancelrow{justify-content:flex-end}
+.bad-t{color:var(--bad)}
